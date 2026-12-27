@@ -67,8 +67,11 @@ typedef struct {
     /* connection (set by the MQTT worker) */
     int      mqtt_connected;
 
-    /* thumbnail handoff: worker allocates an RGB565A8 image, UI takes and frees it */
+    /* thumbnail handoff: worker allocates an RGB565A8 image, UI takes and frees it.
+     * thumb_clear = 1 tells the UI to drop whatever thumbnail it shows (job without
+     * a plate picture, or a download that failed) and show the placeholder. */
     uint8_t *thumb_pending;
+    int      thumb_clear;
     int      thumb_w, thumb_h;
 } bp_state;
 

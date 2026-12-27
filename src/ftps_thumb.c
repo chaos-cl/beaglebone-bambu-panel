@@ -9,6 +9,7 @@
 #include <strings.h>
 #include <unistd.h>
 #include <sys/stat.h>
+#include <time.h>
 
 #if HAVE_FTP
 #include <ctype.h>
@@ -243,10 +244,21 @@ static void build_url(char *out, size_t n, const bp_config *cfg, const char *dir
  * was started (SD card print / Studio send / mobile app). Try them in turn. */
 static const char *const JOB_DIRS[] = { "", "cache/", "model/", "logger/" };
 
+static void cache_save(const char *file);
+static int cache_load(const char *file);
+
+static void deliver_clear(void)
+{
+    pthread_mutex_lock(&g_state_mtx);
+    g_state.thumb_clear = 1;
+    pthread_mutex_unlock(&g_state_mtx);
+}
+
 static void fetch_job(const bp_config *cfg, const char *file)
 {
     if (!ends_with_3mf(file)) {
         LOGI("thumb: '%s' is not a .3mf job, no thumbnail", file);
+        deliver_clear();
         return;
     }
     char url[1024], err[256];
@@ -263,13 +275,20 @@ static void fetch_job(const bp_config *cfg, const char *file)
             g_state.thumb_pending = img.data;
             g_state.thumb_w = img.w;
             g_state.thumb_h = img.h;
+            g_state.thumb_clear = 0;
             pthread_mutex_unlock(&g_state_mtx);
+            cache_save(file);
             return;
         }
-        unlink(THUMB_DL_PATH);
         LOGW("thumb: %s", err);
     }
-    LOGW("thumb: all candidate paths failed for '%s'", file);
+    /* keep the last download around for post-mortem, then tell the UI to drop the
+     * stale thumbnail of a previous job instead of showing the wrong picture */
+    char keep[64];
+    snprintf(keep, sizeof keep, "/tmp/thumb-failed-%d.3mf", (int)time(NULL) % 10000);
+    rename(THUMB_DL_PATH, keep);
+    LOGW("thumb: all candidate paths failed for '%s' (kept %s)", file, keep);
+    deliver_clear();
 }
 
 static bp_config s_cfg;
@@ -354,10 +373,8 @@ static void *thumb_thread(void *arg)
         pthread_mutex_unlock(&g_state_mtx);
         if (want[0]) {
             /* a matching cached plate serves instantly; only a new job downloads */
-            if (!cache_load(want)) {
+            if (!cache_load(want))
                 fetch_job(cfg, want);
-                cache_save(want);
-            }
         }
         for (int i = 0; i < 20 && g_running; i++) usleep(50 * 1000);   /* poll once per second */
     }

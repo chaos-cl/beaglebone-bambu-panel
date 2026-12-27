@@ -685,15 +685,25 @@ static void refresh_cb(lv_timer_t *t)
     (void)t;
     bp_state s;
     uint8_t *thumb = NULL;
-    int tw = 0, th = 0;
+    int tw = 0, th = 0, clear = 0;
     pthread_mutex_lock(&g_state_mtx);
     s = g_state;
     thumb = g_state.thumb_pending;
     tw = g_state.thumb_w;
     th = g_state.thumb_h;
     g_state.thumb_pending = NULL;
+    clear = g_state.thumb_clear;      /* job has no picture (or download failed) */
+    g_state.thumb_clear = 0;
     pthread_mutex_unlock(&g_state_mtx);
     if (thumb) apply_thumb(thumb, tw, th);
+    else if (clear && ui_img_data) {
+        /* drop the stale thumbnail of a previous job instead of showing it */
+        free(ui_img_data);
+        ui_img_data = NULL;
+        lv_obj_add_flag(ui_img, LV_OBJ_FLAG_HIDDEN);
+        c.ph_img = NULL;
+        c.ph[0] = 0;                  /* force the placeholder refresh below */
+    }
 
     char buf[96];
 
