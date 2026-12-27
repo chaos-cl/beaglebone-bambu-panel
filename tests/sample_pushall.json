@@ -1,0 +1,60 @@
+{
+  "print": {
+    "gcode_start_time": "2026-12-27 10:00:00",
+    "gcode_state": "RUNNING",
+    "mc_percent": 42,
+    "mc_remaining_time": 83,
+    "layer_num": 128,
+    "total_layer_num": 200,
+    "mc_print_line_number": "4521",
+    "mc_print_stage": "1",
+    "print_error": 0,
+    "print_type": "local",
+    "subtask_name": "3D_Benchy",
+    "gcode_file": "3D_Benchy.3mf",
+    "nozzle_temper": 210.39843,
+    "nozzle_target_temper": 220,
+    "bed_temper": 54.90,
+    "bed_target_temper": 55,
+    "chamber_temper": 26.5,
+    "lights_report": [{"node": "chamber_light", "mode": "on"}],
+    "msg": 0
+  },
+  "system": {
+    "mode": "normal",
+    "print_hms": 0,
+    "cmd": 331,
+    "seq_id": 1200,
+    "wifi_signal": "-52dBm",
+    "upTime": "1042 20:05:08"
+  },
+  "info": {
+    "module": [
+      {"name": "ota", "project_name": "C11", "sw_ver": "01.07.00.00", "hw_ver": "AP05", "serial_number": "01P00A000000000"},
+      {"name": "ams", "sw_ver": "00.00.06.17", "hw_ver": "A001"}
+    ],
+    "access_code": "*******"
+  },
+  "ams": {
+    "ams": [
+      {
+        "id": "0",
+        "humidity": "4",
+        "temp": "0.0",
+        "tray_pre": "0",
+        "tray_now": "1",
+        "tray_tar": "0",
+        "tray": [
+          {"id": "0", "remain": 80, "tray_crc": "C4FBDE10", "tray_color": "#FF3B30FF", "tray_type": "PLA", "tr_id": "GFA00", "tray_info_idx": "GFA00"},
+          {"id": "1", "remain": 65, "tray_crc": "5FFEAB33", "tray_color": "#FFFFFFFF", "tray_type": "PLA", "tr_id": "GFA00", "tray_info_idx": "GFA00"},
+          {"id": "2", "remain": -1, "tray_crc": "00000000", "tray_color": "#0000FFFF", "tray_type": "PETG", "tr_id": "GFB00", "tray_info_idx": "GFB00"},
+          null
+        ]
+      }
+    ],
+    "ams_exist_bits": "01",
+    "tray_now_bits": "01",
+    "tray_pre_bits": "00",
+    "tray_tar_bits": "00"
+  }
+}

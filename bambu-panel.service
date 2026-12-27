@@ -1,0 +1,19 @@
+[Unit]
+Description=Bambu Lab A1 mini panel (LVGL over framebuffer)
+After=multi-user.target network-online.target
+Wants=network-online.target
+
+[Service]
+# Free the LCD from the text console: no cursor, no blanking, no kernel messages on tty1.
+ExecStartPre=-/bin/sh -c 'setterm -cursor off -blank 0 </dev/tty1 >/dev/tty1 2>&1'
+ExecStartPre=-/bin/sh -c 'echo 0 > /sys/class/graphics/fbcon/cursor_blink'
+ExecStartPre=-/bin/sh -c 'dmesg -n 1'
+ExecStart=/usr/local/bin/bambu-panel -c /etc/bambu-panel/config.ini
+Restart=always
+RestartSec=3
+StandardInput=null
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,9 @@
+build/
+bambu-panel
+touch-calibrate
+lvgl/
+config.ini
+*.o
+*.raw
+*.ppm
+*.tgz
