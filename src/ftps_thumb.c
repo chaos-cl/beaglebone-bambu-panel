@@ -200,10 +200,100 @@ static size_t write_cb(char *ptr, size_t size, size_t nmemb, void *ud)
     return fwrite(ptr, size, nmemb, (FILE *)ud);
 }
 
+/* in-memory buffer for LIST transfers */
+struct membuf {
+    char *data;
+    size_t len;
+};
+static size_t mem_write_cb(char *ptr, size_t size, size_t nmemb, void *ud)
+{
+    struct membuf *b = ud;
+    size_t n = size * nmemb;
+    char *grown = realloc(b->data, b->len + n + 1);
+    if (!grown) return 0;
+    b->data = grown;
+    memcpy(b->data + b->len, ptr, n);
+    b->len += n;
+    b->data[b->len] = 0;
+    return n;
+}
+
 static int progress_cb(void *ud, curl_off_t dl, curl_off_t total, curl_off_t ul, curl_off_t ut)
 {
     (void)ud; (void)total; (void)ul; (void)ut;
     return dl > MAX_DL_BYTES ? 1 : 0;
+}
+
+/* LIST /cache/ and return the raw bytes of the newest .3mf entry. This dodges every
+ * filename-encoding pitfall (CJK names arrive percent-encoded from the report and the
+ * printer's FTP path handling is picky): the name we get back is exactly what the
+ * server listed, byte for byte. */
+static int list_cache_latest_3mf(const bp_config *cfg, char *name, size_t cap, char *err, int errsz)
+{
+    struct membuf b = {0};
+    char url[128];
+    snprintf(url, sizeof url, "ftps://%s:%d/cache/", cfg->printer_ip, cfg->ftp_port);
+
+    CURL *c = curl_easy_init();
+    if (!c) { snprintf(err, errsz, "curl init failed"); return -1; }
+    curl_easy_setopt(c, CURLOPT_URL, url);
+    curl_easy_setopt(c, CURLOPT_USERNAME, "bblp");
+    curl_easy_setopt(c, CURLOPT_PASSWORD, cfg->access_code);
+    curl_easy_setopt(c, CURLOPT_WRITEFUNCTION, mem_write_cb);
+    curl_easy_setopt(c, CURLOPT_WRITEDATA, &b);
+    curl_easy_setopt(c, CURLOPT_SSL_VERIFYPEER, 0L);
+    curl_easy_setopt(c, CURLOPT_SSL_VERIFYHOST, 0L);
+    curl_easy_setopt(c, CURLOPT_FTP_SKIP_PASV_IP, 1L);
+    curl_easy_setopt(c, CURLOPT_NOSIGNAL, 1L);
+    curl_easy_setopt(c, CURLOPT_CONNECTTIMEOUT, 10L);
+    CURLcode rc = curl_easy_perform(c);
+    curl_easy_cleanup(c);
+    if (rc != CURLE_OK) {
+        snprintf(err, errsz, "listing failed: %s", curl_easy_strerror(rc));
+        free(b.data);
+        return -1;
+    }
+
+    static const char *months[] = { "Jan", "Feb", "Mar", "Apr", "May", "Jun",
+                                    "Jul", "Aug", "Sep", "Oct", "Nov", "Dec" };
+    long best_key = -1;
+    char *line = b.data, *best_name = NULL;
+    while (line && *line) {
+        char *eol = strstr(line, "\r\n");
+        if (eol) *eol = 0;
+        else { size_t l = strlen(line); if (l && line[l - 1] == '\n') line[l - 1] = 0; }
+        if (line[0] == '-') {                          /* regular file */
+            int m = -1, d = 0, hh = 0, mm = 0;
+            char mon[8] = "";
+            size_t flen = strlen(line);
+            const char *fn = line + flen;              /* name = after last space */
+            while (fn > line && fn[-1] != ' ') fn--;
+            if (ends_with_3mf(fn)) {
+                char lo[512];
+                size_t i = 0;
+                for (; i + 1 < sizeof lo && line + i < fn; i++) lo[i] = tolower((unsigned char)line[i]);
+                lo[i] = 0;
+                if (sscanf(lo, "-rw%*s %*d %*s %*s %*s %*s %7s %d %d:%d", mon, &d, &hh, &mm) >= 2) {
+                    for (int k = 0; k < 12; k++)
+                        if (!strncmp(mon, months[k], 3)) { m = k; break; }
+                }
+            }
+            if (m >= 0) {
+                long key = m * 100000000L + d * 1000000L + hh * 10000L + mm * 100L;
+                if (key > best_key) { best_key = key; best_name = fn; }
+            }
+            (void)flen;
+        }
+        line = eol ? eol + 2 : NULL;
+    }
+    if (best_name && best_key >= 0) {
+        snprintf(name, cap, "%s", best_name);
+        free(b.data);
+        return 0;
+    }
+    free(b.data);
+    snprintf(err, errsz, "no .3mf job files in cache/");
+    return -1;
 }
 
 static int ftps_download(const char *url, const char *user, const char *pass, const char *dest,
@@ -300,8 +390,30 @@ static void fetch_job(const bp_config *cfg, const char *file)
         }
         LOGW("thumb: %s", err);
     }
-    /* keep the last download around for post-mortem, then tell the UI to drop the
-     * stale thumbnail of a previous job instead of showing the wrong picture */
+    /* Filename encodings can get lost in translation: CJK names arrive percent-encoded
+     * in the report and the printer's FTP path handling is picky. Fall back to "the
+     * newest .3mf in cache/" — that is the job that just started, and the name comes
+     * back byte-for-byte from the server's own LIST. */
+    char latest[512];
+    if (list_cache_latest_3mf(cfg, latest, sizeof latest, err, sizeof err) == 0) {
+        build_url(url, sizeof url, cfg, "cache/", latest);
+        LOGI("thumb: fetching newest cache job by name (%d bytes)", (int)strlen(latest));
+        if (ftps_download(url, "bblp", cfg->access_code, THUMB_DL_PATH, err, sizeof err) == 0 &&
+            ftps_thumb_from_file(THUMB_DL_PATH, THUMB_PNG_PATH, THUMB_MAX_W, THUMB_MAX_H, &img, err, sizeof err) == 0) {
+            unlink(THUMB_DL_PATH);
+            LOGI("thumb: new %dx%d image (%s)", img.w, img.h, THUMB_PNG_PATH);
+            pthread_mutex_lock(&g_state_mtx);
+            free(g_state.thumb_pending);
+            g_state.thumb_pending = img.data;
+            g_state.thumb_w = img.w;
+            g_state.thumb_h = img.h;
+            g_state.thumb_clear = 0;
+            pthread_mutex_unlock(&g_state_mtx);
+            cache_save(latest);
+            return;
+        }
+        LOGW("thumb: %s", err);
+    }
     char keep[64];
     snprintf(keep, sizeof keep, "/tmp/thumb-failed-%d.3mf", (int)time(NULL) % 10000);
     rename(THUMB_DL_PATH, keep);

@@ -515,7 +515,7 @@ static void on_details_refresh_cb(lv_event_t *e)
     modal_close();
 }
 static lv_obj_t *ui_badge, *ui_badge_lbl, *ui_file_lbl, *ui_led;
-static lv_obj_t *ui_lamp_pill, *ui_lamp_knob;
+static lv_obj_t *m_clock;
 static lv_obj_t *ui_img, *ui_placeholder;
 static lv_obj_t *ui_pct, *ui_layer_val, *ui_bar, *ui_eta, *ui_noz_val, *ui_bed_val;
 static lv_obj_t *ui_ams_blk[AMS_BLOCKS], *ui_ams_info;
@@ -568,15 +568,6 @@ static void on_stop_cb(lv_event_t *e)
     (void)sb;
 }
 
-static void on_lamp_cb(lv_event_t *e)
-{
-    (void)e;
-    pthread_mutex_lock(&g_state_mtx);
-    int on = g_state.lights_on;
-    pthread_mutex_unlock(&g_state_mtx);
-    LOGI("ui: lamp tapped -> %s", on ? "off" : "on");
-    mqtt_send(on ? MQTT_CMD_LIGHT_OFF : MQTT_CMD_LIGHT_ON);
-}
 
 /* cycle through the print speed gears: silent -> standard -> sport -> silent */
 static void on_speed_cb(lv_event_t *e)
@@ -744,10 +735,14 @@ static void refresh_cb(lv_timer_t *t)
         c.mqtt = s.mqtt_connected;
         lv_obj_set_style_bg_color(ui_led, lv_color_hex(s.mqtt_connected ? C_OK : C_BAD), 0);
     }
-    if (c.lights != s.lights_on + 1) {
-        c.lights = s.lights_on + 1;
-        lv_obj_set_x(ui_lamp_knob, s.lights_on ? 18 : 2);
-        lv_obj_set_style_bg_color(ui_lamp_pill, lv_color_hex(s.lights_on ? C_OK : C_TRACK), 0);
+    /* clock */
+    {
+        time_t now = time(NULL);
+        struct tm tm;
+        localtime_r(&now, &tm);
+        char cb[8];
+        strftime(cb, sizeof cb, "%H:%M", &tm);
+        set_text(m_clock, cb);
     }
 
     /* progress, layers, ETA */
@@ -1248,33 +1243,9 @@ static void build_main(void)
     m_wifi_txt = mk_label(m_wifi_chip, F14, C_TEXT, "");
     lv_obj_set_pos(m_wifi_txt, -1000, -1000);   /* dot-only chip; the ssid shows on the wifi page */
 
-    /* lamp toggle inside the top bar (44x44 hit area overlapping the bar edge) */
-    lv_obj_t *lamp = lv_obj_create(p);
-    lv_obj_set_pos(lamp, SCR_W - 58, 0);
-    lv_obj_set_size(lamp, 44, TOP_H);
-    lv_obj_set_style_bg_opa(lamp, LV_OPA_TRANSP, 0);
-    lv_obj_set_style_border_width(lamp, 0, 0);
-    boxify(lamp);
-    lv_obj_add_flag(lamp, LV_OBJ_FLAG_CLICKABLE);
-    mk_press_fx(lamp);
-    lv_obj_add_event_cb(lamp, on_lamp_cb, LV_EVENT_CLICKED, NULL);
-    ui_lamp_pill = lv_obj_create(lamp);
-    lv_obj_set_pos(ui_lamp_pill, 4, 10);
-    lv_obj_set_size(ui_lamp_pill, 36, 20);
-    lv_obj_set_style_radius(ui_lamp_pill, LV_RADIUS_CIRCLE, 0);
-    lv_obj_set_style_bg_color(ui_lamp_pill, lv_color_hex(C_TRACK), 0);
-    lv_obj_set_style_bg_opa(ui_lamp_pill, LV_OPA_COVER, 0);
-    lv_obj_set_style_border_width(ui_lamp_pill, 1, 0);
-    lv_obj_set_style_border_color(ui_lamp_pill, lv_color_hex(C_CARD_BOR), 0);
-    boxify(ui_lamp_pill);
-    ui_lamp_knob = lv_obj_create(ui_lamp_pill);
-    lv_obj_set_pos(ui_lamp_knob, 2, 2);
-    lv_obj_set_size(ui_lamp_knob, 16, 16);
-    lv_obj_set_style_radius(ui_lamp_knob, LV_RADIUS_CIRCLE, 0);
-    lv_obj_set_style_bg_color(ui_lamp_knob, lv_color_hex(C_ON_ACC), 0);
-    lv_obj_set_style_bg_opa(ui_lamp_knob, LV_OPA_COVER, 0);
-    lv_obj_set_style_border_width(ui_lamp_knob, 0, 0);
-    boxify(ui_lamp_knob);
+    /* clock in the top-right corner (the A1 mini has no chamber light to toggle) */
+    m_clock = mk_label(p, F20, C_TEXT, "--:--");
+    lv_obj_set_pos(m_clock, SCR_W - 64, 6);
 
     /* --- left: thumbnail card --- */
     lv_obj_t *left = mk_card(p, 8, BODY_TOP, 214, BODY_H, 16);
