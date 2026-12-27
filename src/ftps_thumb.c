@@ -102,11 +102,29 @@ static int png_load_rgba(const char *path, uint8_t **rgba, int *w, int *h)
     return 0;
 }
 
-/* Find the plate picture inside the archive: plate_1.png, else the lowest plate_N.png,
- * else anything under Metadata/cover/. Returns the entry index or -1. */
+/* Find the plate picture that is actually being printed: multi-plate projects keep a
+ * cover for every plate (plate_1..N.png) but only the sliced plate has a .gcode
+ * (Metadata/plate_<idx>.gcode). Fall back to plate_1.png / any Metadata png. */
 static zip_int64_t find_plate_entry(zip_t *z)
 {
     zip_int64_t n = zip_get_num_entries(z, 0), pick = -1, alt = -1;
+    int gcode_idx = -1;
+
+    /* which plate carries the gcode = the plate being printed */
+    for (zip_int64_t i = 0; i < n; i++) {
+        const char *name = zip_get_name(z, (zip_uint64_t)i, ZIP_FL_ENC_RAW);
+        if (!name) continue;
+        if (sscanf(name, "Metadata/plate_%d.gcode", &gcode_idx) == 1) break;
+    }
+    if (gcode_idx > 0) {
+        char want[48];
+        snprintf(want, sizeof want, "Metadata/plate_%d.png", gcode_idx);
+        for (zip_int64_t i = 0; i < n; i++) {
+            const char *name = zip_get_name(z, (zip_uint64_t)i, ZIP_FL_ENC_RAW);
+            if (name && !strcmp(name, want)) return i;
+        }
+    }
+
     int best_plate = 0x7fffffff;
     for (zip_int64_t i = 0; i < n; i++) {
         const char *name = zip_get_name(z, (zip_uint64_t)i, ZIP_FL_ENC_RAW);
