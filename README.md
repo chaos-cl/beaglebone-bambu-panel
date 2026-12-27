@@ -233,3 +233,6 @@ full acceptance sequences (screen + injected taps + screenshots from `/dev/fb0`)
   account token auth) — not implemented, the LAN transport is strictly better at home.
 * The WiFi page manages plain WPA networks through connman; captive portals and
   enterprise (802.1x) networks are out of scope.
+* No camera preview: the AM335x has no video decoder, and 720p H.264 software decoding
+  saturates the single core, starving the UI. Use Bambu Handy for the live view; a
+  low-rate keyframe-snapshot mode (ffmpeg, ~2 s refresh, opt-in) is possible later.
