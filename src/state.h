@@ -25,6 +25,8 @@
 #define BP_HAVE_AMS      (1u << 7)
 #define BP_HAVE_HMS      (1u << 8)
 #define BP_HAVE_FW       (1u << 9)
+#define BP_HAVE_SPEED    (1u << 10)
+#define BP_HAVE_ENV      (1u << 11)
 
 typedef struct {
     char     tray_type[16];   /* "PLA", "PETG", ... empty = slot not loaded */
@@ -49,6 +51,10 @@ typedef struct {
     int      layer_num, total_layer_num;
     int      lights_on;
     int      print_error;
+    int      speed_level;                         /* print.speed.spd_lvl: 1 silent / 2 standard / 3 sport */
+    double   chamber_temper;                      /* print.chamber_temper */
+    int      cooling_fan;                         /* print.cooling_fan_speed, percent */
+    int      heatbreak_fan;                       /* print.heatbreak_fan_speed, percent */
     int      hms_count;                           /* active HMS alarms (print.msg[]) */
     char     hms[BP_MAX_HMS][20];
     char     firmware[24];                        /* info.module[name=ota].sw_ver */

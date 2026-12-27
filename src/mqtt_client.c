@@ -41,6 +41,12 @@ static const char *cmd_json(char *buf, size_t n, mqtt_cmd_t cmd, int seq)
     case MQTT_CMD_PUSHALL:
         snprintf(buf, n, "{\"pushing\":{\"sequence_id\":\"%d\",\"command\":\"pushall\"}}", seq);
         break;
+    case MQTT_CMD_SPEED_SILENT:
+    case MQTT_CMD_SPEED_NORMAL:
+    case MQTT_CMD_SPEED_SPORT:
+        snprintf(buf, n, "{\"print\":{\"command\":\"speed\",\"level\":\"%d\",\"sequence_id\":\"%d\"}}",
+                 cmd == MQTT_CMD_SPEED_SILENT ? 1 : cmd == MQTT_CMD_SPEED_NORMAL ? 2 : 3, seq);
+        break;
     default:
         buf[0] = 0;
     }

@@ -11,6 +11,9 @@ typedef enum {
     MQTT_CMD_LIGHT_ON,
     MQTT_CMD_LIGHT_OFF,
     MQTT_CMD_PUSHALL,     /* ask the printer for a full state dump */
+    MQTT_CMD_SPEED_SILENT,  /* print.speed level 1 */
+    MQTT_CMD_SPEED_NORMAL,  /* print.speed level 2 */
+    MQTT_CMD_SPEED_SPORT,   /* print.speed level 3 */
 } mqtt_cmd_t;
 
 int  mqtt_start(const bp_config *cfg);   /* 0 on success */

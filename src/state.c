@@ -96,7 +96,14 @@ static void apply_print(bp_state *st, const cJSON *print)
     if (j_int(print, "layer_num", &i)) { st->layer_num = (int)i; st->have |= BP_HAVE_LAYERS; }
     if (j_int(print, "total_layer_num", &i)) { st->total_layer_num = (int)i; st->have |= BP_HAVE_LAYERS; }
 
-    if (j_int(print, "print_error", &i)) st->print_error = (int)i;
+    if (j_int(print, "print_error", &i)) { st->print_error = (int)i; }
+
+    /* print speed gear: 1 = silent, 2 = standard, 3 = sport */
+    if (j_int(print, "spd_lvl", &i)) { st->speed_level = (int)i; st->have |= BP_HAVE_SPEED; }
+    /* chamber temperature + part cooling / heatbreak fan percentages */
+    if (j_dbl(print, "chamber_temper", &st->chamber_temper)) st->have |= BP_HAVE_ENV;
+    if (j_int(print, "cooling_fan_speed", &i)) { st->cooling_fan = (int)i; st->have |= BP_HAVE_ENV; }
+    if (j_int(print, "heatbreak_fan_speed", &i)) { st->heatbreak_fan = (int)i; st->have |= BP_HAVE_ENV; }
 
     /* lights_report: [{"node":"chamber_light","mode":"on"}] — prefer chamber_light, else last entry */
     const cJSON *lights = cJSON_GetObjectItemCaseSensitive(print, "lights_report");

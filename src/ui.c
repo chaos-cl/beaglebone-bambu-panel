@@ -519,6 +519,7 @@ static lv_obj_t *ui_lamp_pill, *ui_lamp_knob;
 static lv_obj_t *ui_img, *ui_placeholder;
 static lv_obj_t *ui_pct, *ui_layer_val, *ui_bar, *ui_eta, *ui_noz_val, *ui_bed_val;
 static lv_obj_t *ui_ams_blk[AMS_BLOCKS], *ui_ams_info;
+static lv_obj_t *ui_speed_pill, *ui_env_lbl;
 static lv_obj_t *ui_btn_pause, *ui_btn_stop;
 static lv_img_dsc_t ui_img_dsc;
 static uint8_t *ui_img_data;
@@ -577,6 +578,29 @@ static void on_lamp_cb(lv_event_t *e)
     mqtt_send(on ? MQTT_CMD_LIGHT_OFF : MQTT_CMD_LIGHT_ON);
 }
 
+/* cycle through the print speed gears: silent -> standard -> sport -> silent */
+static void on_speed_cb(lv_event_t *e)
+{
+    (void)e;
+    pthread_mutex_lock(&g_state_mtx);
+    int lvl = g_state.speed_level;
+    pthread_mutex_unlock(&g_state_mtx);
+    if (lvl < 1 || lvl > 3) lvl = 2;
+    int next = lvl % 3 + 1;
+    LOGI("ui: speed %d -> %d", lvl, next);
+    mqtt_send(next == 1 ? MQTT_CMD_SPEED_SILENT : next == 2 ? MQTT_CMD_SPEED_NORMAL : MQTT_CMD_SPEED_SPORT);
+}
+
+static const char *speed_text(int lvl)
+{
+    switch (lvl) {
+    case 1: return "静音";
+    case 2: return "标准";
+    case 3: return "狂暴";
+    default: return "速度";
+    }
+}
+
 static void on_details_cb(lv_event_t *e)
 {
     if (!clicked(e)) return;
@@ -601,11 +625,13 @@ static void on_details_cb(lv_event_t *e)
              "文件: %s\n"
              "状态: %s   层 %d / %d   %d%%\n"
              "喷头 %d / %d" DEGREE "C   热床 %d / %d" DEGREE "C\n"
+             "舱温 %.0f" DEGREE "C   散热风扇 %d%%   速度: %s\n"
              "AMS: %s\n"
              "HMS: %s\n"
              "固件: %s   MQTT: %s",
              *base ? base : "-", s.gcode_state, s.layer_num, s.total_layer_num, s.mc_percent,
              (int)(s.nozzle_temper + 0.5), s.nozzle_target, (int)(s.bed_temper + 0.5), s.bed_target,
+             s.chamber_temper, s.cooling_fan, speed_text(s.speed_level),
              ams, hms, s.firmware[0] ? s.firmware : "-", s.mqtt_connected ? "已连接" : "未连接");
 
     lv_obj_t *ov = modal_scrim();
@@ -784,6 +810,14 @@ static void refresh_cb(lv_timer_t *t)
         set_text(ui_ams_info, buf);
         if (shown == 0) lv_obj_add_flag(ui_ams_info, LV_OBJ_FLAG_HIDDEN);
         else lv_obj_clear_flag(ui_ams_info, LV_OBJ_FLAG_HIDDEN);
+    }
+
+    /* print speed gear + chamber/fan readout */
+    if (s.have & BP_HAVE_SPEED) set_text(lv_obj_get_child(ui_speed_pill, 0), speed_text(s.speed_level));
+    if (s.have & BP_HAVE_ENV) {
+        snprintf(buf, sizeof buf, "舱温 %d" DEGREE "C · 散热风扇 %d%%",
+                 (int)(s.chamber_temper + 0.5), s.cooling_fan);
+        set_text(ui_env_lbl, buf);
     }
 
     /* control bar */
@@ -1272,7 +1306,7 @@ static void build_main(void)
     lv_obj_set_pos(ui_bed_val, 360, BODY_TOP + 124);
     for (int i = 0; i < AMS_BLOCKS; i++) {
         ui_ams_blk[i] = lv_obj_create(p);
-        lv_obj_set_pos(ui_ams_blk[i], 232 + i * 25, BODY_TOP + 150);
+        lv_obj_set_pos(ui_ams_blk[i], 232 + i * 25, BODY_TOP + 140);
         lv_obj_set_size(ui_ams_blk[i], 21, 21);
         lv_obj_set_style_radius(ui_ams_blk[i], 6, 0);
         lv_obj_set_style_bg_color(ui_ams_blk[i], lv_color_hex(0x9AA7B4), 0);
@@ -1282,8 +1316,13 @@ static void build_main(void)
         lv_obj_add_flag(ui_ams_blk[i], LV_OBJ_FLAG_HIDDEN);
     }
     ui_ams_info = mk_label(p, F14, C_DIM, "");
-    lv_obj_set_pos(ui_ams_info, 232, BODY_TOP + 174);
+    lv_obj_set_pos(ui_ams_info, 364, BODY_TOP + 142);
     lv_obj_add_flag(ui_ams_info, LV_OBJ_FLAG_HIDDEN);
+
+    /* print speed gear + chamber environment (borrowed from PrintDeck) */
+    ui_speed_pill = mk_pill(p, 232, BODY_TOP + 164, 86, 22, "速度", F14, C_PILL, C_TEXT, on_speed_cb, NULL);
+    ui_env_lbl = mk_label(p, F14, C_DIM, "");
+    lv_obj_set_pos(ui_env_lbl, 328, BODY_TOP + 166);
 
     /* --- bottom: three pills --- */
     lv_obj_t *pb = mk_pill(p, 8, SCR_H - BOTTOM_H, 152, BOTTOM_H, LV_SYMBOL_PAUSE " 暂停", F16, C_PILL, C_TEXT, on_pause_cb, NULL);

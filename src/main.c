@@ -11,6 +11,7 @@
 #include "ui.h"
 #include "mqtt_client.h"
 #include "ftps_thumb.h"
+#include "printer_discovery.h"
 #include "log.h"
 
 #include <linux/fb.h>
@@ -297,17 +298,18 @@ int main(int argc, char **argv)
         { "fb", required_argument, NULL, 'f' },     { "evdev", required_argument, NULL, 'e' },
         { "mock", no_argument, NULL, 'M' },         { "headless", no_argument, NULL, 'H' },
         { "probe", no_argument, NULL, 'P' },        { "selftest", no_argument, NULL, 'T' },
+        { "discover", no_argument, NULL, 'D' },
         { "exit-after", required_argument, NULL, 'x' }, { "screenshot", required_argument, NULL, 'S' },
         { "verbose", no_argument, NULL, 'v' },      { "help", no_argument, NULL, 'h' },
         { NULL, 0, NULL, 0 }
     };
     const char *config_path = NULL, *screenshot = NULL;
     const char *o_ip = NULL, *o_sn = NULL, *o_code = NULL, *o_fb = NULL, *o_evdev = NULL;
-    int mock = 0, headless = 0, probe = 0, selftest = 0, exit_after = 0;
+    int mock = 0, headless = 0, probe = 0, selftest = 0, discover = 0, exit_after = 0;
     state_config_defaults(&g_cfg);
 
     int o;
-    while ((o = getopt_long(argc, argv, "c:i:s:a:f:e:MHPTx:S:vh", opts, NULL)) != -1) {
+    while ((o = getopt_long(argc, argv, "c:i:s:a:f:e:MHPTDx:S:vh", opts, NULL)) != -1) {
         switch (o) {
         case 'c': config_path = optarg; break;
         case 'i': o_ip = optarg; break;
@@ -318,6 +320,7 @@ int main(int argc, char **argv)
         case 'M': mock = 1; break;
         case 'H': headless = 1; break;
         case 'P': probe = 1; break;
+        case 'D': discover = 1; break;
         case 'T': selftest = 1; break;
         case 'x': exit_after = atoi(optarg); break;
         case 'S': screenshot = optarg; break;
@@ -341,6 +344,13 @@ int main(int argc, char **argv)
     if (o_evdev) snprintf(g_cfg.evdev_device, sizeof g_cfg.evdev_device, "%s", o_evdev);
     if (probe) return probe_main(&g_cfg);
     if (selftest) return selftest_main(test_file);
+    if (discover) {
+        bp_discovered_t list[8];
+        int n = bp_discover(list, 8, 6000);
+        for (int i = 0; i < n; i++) printf("%-16s %s\n", list[i].ip, list[i].sn);
+        if (!n) LOGI("no printers answered the SSDP discovery");
+        return n == 0 ? 1 : 0;
+    }
 
     state_init(&g_state);
     signal(SIGINT, on_signal);
@@ -348,8 +358,20 @@ int main(int argc, char **argv)
 
     LOGI("bambu-panel starting (%s mode, fb=%s, touch=%s)", mock ? "mock" : "live",
          headless ? "headless" : g_cfg.fb_device, g_cfg.evdev_device);
-    if (!mock && (!g_cfg.printer_ip[0] || !g_cfg.printer_sn[0] || !g_cfg.access_code[0])) {
-        LOGE("printer_ip, printer_sn and access_code are required (config file or --ip/--sn/--code); "
+    if (!mock && (!g_cfg.printer_ip[0] && !g_cfg.printer_sn[0])) {
+        LOGE("printer_sn (plus access_code) is required; with printer_sn alone the IP is "
+             "discovered via SSDP, or set printer_ip explicitly. Use --discover to scan.");
+        return 2;
+    }
+    if (!mock && g_cfg.printer_sn[0] && !g_cfg.printer_ip[0]) {
+        LOGI("printer_ip not set: discovering %s via SSDP...", g_cfg.printer_sn);
+        if (bp_discover_ip_for_sn(g_cfg.printer_sn, g_cfg.printer_ip, sizeof g_cfg.printer_ip) != 0) {
+            LOGE("discovery failed — check the printer is on the same network, or set printer_ip");
+            return 2;
+        }
+    }
+    if (!mock && (!g_cfg.printer_sn[0] || !g_cfg.access_code[0])) {
+        LOGE("printer_sn and access_code are required (config file or --sn/--code); "
              "use --mock to run without a printer");
         return 2;
     }
