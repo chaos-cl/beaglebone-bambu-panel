@@ -1,6 +1,8 @@
 /* bambu-panel: A1 mini LAN MQTT worker (TLS :8883, user "bblp", password = access code). */
 #include "mqtt_client.h"
 #include "log.h"
+#include "ticks.h"
+
 
 #include <pthread.h>
 #include <stdio.h>
@@ -218,7 +220,27 @@ static void *mqtt_thread(void *arg)
             continue;
         }
 
-        int rc = mosquitto_loop_forever(m, 200, 1);
+        /* Short-cycle loop with a report watchdog: some printer firmware builds stop
+         * pushing reports after a while (observed mid-print, cloud mode). A printing
+         * panel that sees no report for 5 minutes forces a reconnect — the printer
+         * resumes pushing after the re-subscribe + pushall. */
+        int stuck = 0;
+        while (g_running) {
+            int rc = mosquitto_loop(m, 200, 1);
+            if (rc != MOSQ_ERR_SUCCESS) break;
+            pthread_mutex_lock(&g_state_mtx);
+            uint32_t last = g_state.last_report_ms;
+            int printing = state_is_printing(&g_state) || state_is_paused(&g_state);
+            pthread_mutex_unlock(&g_state_mtx);
+            if (printing && last && bp_tick_ms() - last > 300000u) {
+                LOGW("mqtt: printing but no report for 5 min — forcing reconnect");
+                mosquitto_disconnect(m);
+                stuck = 1;
+                break;
+            }
+        }
+
+        int rc = stuck ? MOSQ_ERR_CONN_LOST : mosquitto_loop_forever(m, 200, 1);
         set_connected(0);
         if (!g_running) break;
 

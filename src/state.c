@@ -1,5 +1,6 @@
 /* bambu-panel: shared state, incremental report merging (cJSON) and INI config. */
 #include "state.h"
+#include "ticks.h"
 
 #include <cjson/cJSON.h>
 #include <ctype.h>
@@ -206,6 +207,7 @@ void state_apply_report(bp_state *st, const char *json)
 {
     cJSON *root = cJSON_Parse(json);
     if (!root) return;
+    st->last_report_ms = bp_tick_ms();
 
     const cJSON *print = cJSON_GetObjectItemCaseSensitive(root, "print");
     if (cJSON_IsObject(print)) apply_print(st, print);

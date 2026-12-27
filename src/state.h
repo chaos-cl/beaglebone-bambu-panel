@@ -66,6 +66,7 @@ typedef struct {
 
     /* connection (set by the MQTT worker) */
     int      mqtt_connected;
+    uint32_t last_report_ms;     /* tick of the last accepted report (watchdog) */
 
     /* thumbnail handoff: worker allocates an RGB565A8 image, UI takes and frees it.
      * thumb_clear = 1 tells the UI to drop whatever thumbnail it shows (job without
