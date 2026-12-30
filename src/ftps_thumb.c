@@ -110,11 +110,17 @@ static zip_int64_t find_plate_entry(zip_t *z)
     zip_int64_t n = zip_get_num_entries(z, 0), pick = -1, alt = -1;
     int gcode_idx = -1;
 
-    /* which plate carries the gcode = the plate being printed */
+    /* which plate carries the gcode = the plate being printed.
+     * %n requires the whole name to match "Metadata/plate_<n>.gcode": a plain
+     * sscanf("...%d.gcode") returns 1 as soon as the number parses, so
+     * "Metadata/plate_1.png" would be misdetected as gcode for plate 1. */
     for (zip_int64_t i = 0; i < n; i++) {
         const char *name = zip_get_name(z, (zip_uint64_t)i, ZIP_FL_ENC_RAW);
         if (!name) continue;
-        if (sscanf(name, "Metadata/plate_%d.gcode", &gcode_idx) == 1) break;
+        int consumed = -1;
+        if (sscanf(name, "Metadata/plate_%d.gcode%n", &gcode_idx, &consumed) == 1 &&
+            consumed == (int)strlen(name))
+            break;
     }
     if (gcode_idx > 0) {
         char want[48];
@@ -328,7 +334,7 @@ static int ftps_download(const char *url, const char *user, const char *pass, co
     fclose(f);
     if (rc != CURLE_OK) {
         snprintf(err, errsz, "download failed: %s", curl_easy_strerror(rc));
-        unlink(dest);
+        unlink(dest);   /* partial file: caller may keep a copy for post-mortem */
         return -1;
     }
     return 0;
